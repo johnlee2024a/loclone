@@ -31,28 +31,56 @@ def _gpus_rocm():
              "backend": "vulkan",
              "vram_gb": round(int(total.group(1)) / 2**30, 1) if total else None}]
 
+_VIRTUAL = ("virtual", "gameviewer", "parsec", "remote display", "basic display",
+            "microsoft basic", "idd", "spacedesk", "duet", "usbmmidd", "citrix", "vmware", "virtualbox")
+
+def _reg_vram():
+    """注册表读真实显存: HardwareInformation.qwMemorySize (REG_QWORD 或 8字节 REG_BINARY)。"""
+    reg = {}
+    try:
+        import winreg
+        base = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, base) as k:
+            i = 0
+            while True:
+                try:
+                    sub = winreg.EnumKey(k, i); i += 1
+                except OSError:
+                    break
+                if not re.fullmatch(r"\d{4}", sub):
+                    continue
+                try:
+                    with winreg.OpenKey(k, sub) as sk:
+                        try:
+                            name, _ = winreg.QueryValueEx(sk, "DriverDesc")
+                        except OSError:
+                            continue
+                        vram = 0
+                        for key in ("HardwareInformation.qwMemorySize",
+                                    "HardwareInformation.MemorySize"):
+                            try:
+                                v, _ = winreg.QueryValueEx(sk, key)
+                            except OSError:
+                                continue
+                            if isinstance(v, (bytes, bytearray)):
+                                v = int.from_bytes(v[:8].ljust(8, b"\0"), "little")
+                            if isinstance(v, int) and v > vram:
+                                vram = v
+                        if name and vram:
+                            reg[name.strip().lower()] = max(reg.get(name.strip().lower(), 0), vram)
+                except OSError:
+                    continue
+    except Exception:
+        pass
+    return reg
+
 def _gpus_windows():
     if platform.system() != "Windows":
         return []
     ps = ("Get-CimInstance Win32_VideoController | "
           "Select-Object Name,AdapterRAM | ConvertTo-Json -Compress")
     out = _run(["powershell", "-NoProfile", "-Command", ps], timeout=15)
-    # AdapterRAM 是 32 位，大显存会被截断在约 4GB（如 RX 6700 XT 12GB 只报 ~4GB），
-    # 真实显存要读注册表 HardwareInformation.qwMemorySize（64 位）
-    reg = {}
-    ps2 = ("Get-ChildItem 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\"
-           "{4d36e968-e325-11ce-bfc1-08002be10318}' -ErrorAction SilentlyContinue | "
-           "ForEach-Object { $p = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue; "
-           "if ($p.DriverDesc) { [PSCustomObject]@{Name=$p.DriverDesc; "
-           "VRAM=$p.'HardwareInformation.qwMemorySize'} } } | ConvertTo-Json -Compress")
-    try:
-        import json as _json
-        rows = _json.loads(_run(["powershell", "-NoProfile", "-Command", ps2], timeout=15) or "[]")
-        if isinstance(rows, dict):
-            rows = [rows]
-        reg = {r["Name"]: r.get("VRAM") or 0 for r in rows}
-    except Exception:
-        reg = {}
+    reg = _reg_vram()
     gpus = []
     try:
         import json
@@ -60,17 +88,27 @@ def _gpus_windows():
         if isinstance(data, dict):
             data = [data]
         for d in data:
-            name = d.get("Name", "GPU")
-            vendor = ("NVIDIA" if "nvidia" in name.lower() or "geforce" in name.lower() or "rtx" in name.lower()
-                      else "AMD" if "amd" in name.lower() or "radeon" in name.lower()
-                      else "Intel" if "intel" in name.lower() else "Unknown")
-            ram = max(d.get("AdapterRAM") or 0, reg.get(name) or 0)
+            name = (d.get("Name") or "GPU").strip()
+            low = name.lower()
+            if any(v in low for v in _VIRTUAL):
+                continue
+            vendor = ("NVIDIA" if any(x in low for x in ("nvidia", "geforce", "rtx", "gtx", "quadro"))
+                      else "AMD" if any(x in low for x in ("amd", "radeon", "rx "))
+                      else "Intel" if "intel" in low else "Unknown")
+            # 注册表名可能与 CIM 名不完全一致, 做包含匹配兜底
+            rv = reg.get(low, 0)
+            if not rv:
+                for rn, v in reg.items():
+                    if rn in low or low in rn:
+                        rv = max(rv, v)
+            ram = max(d.get("AdapterRAM") or 0, rv)
             gpus.append({"name": name, "vendor": vendor,
                          "backend": "cuda" if vendor == "NVIDIA" else "vulkan",
                          "vram_gb": round(ram / 2**30, 1) if ram else None,
-                         "note": "" if reg.get(name) else "显存为下限参考"})
+                         "note": "" if rv else "显存为下限参考"})
     except Exception:
         pass
+    gpus.sort(key=lambda g: g.get("vram_gb") or 0, reverse=True)
     return gpus
 
 def _cpu():
