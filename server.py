@@ -194,8 +194,8 @@ def main():
     try:
         ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
     except OSError:
-        print(f"端口 {port} 被占用，多半是 LocModel 还开着（它也用 9931）。"
-              "先关掉 LocModel 再启动，或改 data/config.json 里的 port 后重试。")
+        print(f"端口 {port} 被占用。先关掉占用该端口的程序，"
+              "或改 data/config.json 里的 port 后重试。")
         raise SystemExit(1)
 
 if __name__ == "__main__":

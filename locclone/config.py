@@ -9,7 +9,7 @@ DATA = os.path.join(ROOT, "data")
 CONFIG_PATH = os.path.join(DATA, "config.json")
 
 DEFAULTS = {
-    "port": 9931,
+    "port": 19931,  # 避开 LocModel 的 9931
     "models_dir": os.path.join(DATA, "models"),
     "engine_dir": os.path.join(DATA, "engine"),
     "hf_endpoint": "https://hf-mirror.com",   # 国内镜像，可改 https://huggingface.co
@@ -37,6 +37,8 @@ def load():
             cfg.update(json.load(f))
     except Exception:
         pass
+    if cfg.get("port") == 9931:  # 旧版默认端口与 LocModel 冲突，自动迁移
+        cfg["port"] = 19931
     return cfg
 
 def save(cfg):

@@ -19,10 +19,10 @@
 ## 快速开始（Windows）
 
 1. 安装 Python 3.10+（勾选 *Add Python to PATH*）
-2. 双击 `start.bat`，浏览器自动打开 http://127.0.0.1:9931
+2. 双击 `start.bat`，浏览器自动打开 http://127.0.0.1:19931
 3. 「概览」看硬件与推荐档位 → 「模型库」点「一键下载引擎」（RX 6700 XT 选 Vulkan，N 卡选 CUDA）
 4. 电脑上已有模型不用重下：「模型库」页会自动扫出 LocModel/LM Studio/Ollama 等已下载的 GGUF，点「使用」即可（原路径启动、自动配参）；没有的话从推荐模型里选一个（如 Qwen3 8B 的 Q4_K_M）下载，或导入已有 GGUF
-5. 点「启动」→ 「聊天」页开聊；API 地址 `http://127.0.0.1:9931/v1`
+5. 点「启动」→ 「聊天」页开聊；API 地址 `http://127.0.0.1:19931/v1`
 
 Linux/macOS：`python3 server.py`（端口可用环境变量 `LOCCLONE_PORT` 覆盖）。
 
