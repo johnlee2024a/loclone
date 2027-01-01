@@ -31,7 +31,10 @@ def _proxy_llama(handler, path, body=None):
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
-        sys.stderr.write("[%s] %s\n" % (self.log_date_time_string(), fmt % args))
+        msg = fmt % args
+        if '" 404 ' in msg:   # 旧标签页/探针的 404 不刷屏
+            return
+        sys.stderr.write("[%s] %s\n" % (self.log_date_time_string(), msg))
 
     def _send(self, code, data, ctype="application/json; charset=utf-8"):
         if isinstance(data, str):
@@ -67,6 +70,11 @@ class Handler(BaseHTTPRequestHandler):
             if u.path in ("/", "/index.html"):
                 return self._send(200, open(os.path.join(WEB, "index.html"), "rb").read(),
                                   "text/html; charset=utf-8")
+            if u.path == "/service-worker.js":   # 注销旧标签页残留的 SW，停止反复请求
+                return self._send(200, "self.addEventListener('install',()=>self.skipWaiting());"
+                                  "self.addEventListener('activate',e=>{e.waitUntil("
+                                  "self.registration.unregister().then(()=>self.clients.claim()))});",
+                                  "text/javascript; charset=utf-8")
             if u.path in ("/app.js", "/style.css"):
                 ctype = "text/javascript" if u.path.endswith(".js") else "text/css"
                 return self._send(200, open(os.path.join(WEB, u.path[1:]), "rb").read(),
