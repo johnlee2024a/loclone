@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LocClone · 本地大模型工作室</title>
+<link rel="stylesheet" href="/style.css"></head>
+<body>
+<header><div class="logo">◆ LocClone</div><span class="sub">本地大模型 · 一键部署 · 画图 / 视频 / 音频 / Agent</span>
+<span id="engineBadge" class="badge">引擎未启动</span></header>
+<nav id="tabs">
+  <button data-tab="home" class="active">概览</button><button data-tab="models">模型库</button>
+  <button data-tab="chat">聊天</button><button data-tab="image">画图</button>
+  <button data-tab="video">视频</button><button data-tab="audio">音频</button>
+  <button data-tab="agent">Agent</button><button data-tab="settings">设置</button>
+</nav>
+<main>
+<section id="tab-home" class="tab active">
+  <div class="card"><h2>硬件体检</h2><div id="hw">检测中…</div>
+  <button onclick="loadHardware()">重新扫描硬件</button></div>
+  <div class="card"><h2>模型档位推荐（Q4_K_M）</h2><div id="recs"></div></div>
+</section>
+<section id="tab-models" class="tab">
+  <div class="card"><h2>推理引擎 llama.cpp</h2><div id="engineInfo"></div>
+    <select id="backend"><option value="cuda">NVIDIA CUDA</option>
+    <option value="vulkan">AMD/Intel Vulkan</option><option value="cpu">纯 CPU</option></select>
+    <button onclick="installEngine()">一键下载引擎</button>
+    <button onclick="stopEngine()">停止模型</button><div id="jobs"></div></div>
+  <div class="card"><h2>已有模型（自动扫描 LocModel / LM Studio / Ollama）</h2>
+    <div id="scanInfo" class="hint">正在扫描电脑上已有的 GGUF…</div><div id="scanModels"></div>
+    <button onclick="scanExisting()">重新扫描</button>
+    <span class="hint">点「使用」直接用原路径启动（不复制文件），按显存自动配 ngl 与 8K 上下文；自定义扫描目录在「设置」里加。</span></div>
+  <div class="card"><h2>已安装模型</h2><div id="localModels"></div>
+    <input id="importPath" placeholder="本地 GGUF 完整路径，如 D:\models\qwen3-8b.gguf" size="50">
+    <button onclick="importModel()">导入 GGUF</button></div>
+  <div class="card"><h2>推荐模型</h2><div id="curated"></div></div>
+  <div class="card"><h2>HuggingFace 搜索 GGUF</h2>
+    <input id="hfQ" placeholder="如 Qwen3 GGUF" size="40">
+    <button onclick="hfSearch()">搜索</button><div id="hfResults"></div></div>
+</section>
+<section id="tab-chat" class="tab">
+  <div class="card"><h2>本地聊天</h2><div id="chatLog" class="chatlog"></div>
+  <div class="row"><input id="chatInput" placeholder="输入消息，回车发送" style="flex:1">
+  <button onclick="sendChat()">发送</button></div>
+  <p class="hint">OpenAI 兼容 API：<code id="apiHint"></code>，Hermes 等工具可直接接入。</p></div>
+</section>
+<section id="tab-image" class="tab"><div class="card"><h2>文生图</h2>
+  <textarea id="imgPrompt" rows="3" placeholder="中文提示词，如：一只圆滚滚的柴犬坐在草地上，阳光"></textarea>
+  <div class="row"><label>宽 <input id="imgW" type="number" value="1024"></label>
+  <label>高 <input id="imgH" type="number" value="1024"></label>
+  <label>步数 <input id="imgSteps" type="number" value="20"></label>
+  <button onclick="genImage()">生成</button></div><div id="imgOut"></div>
+  <p class="hint">后端在设置里选 ComfyUI 或 stable-diffusion.cpp，需先启动对应服务。</p></div></section>
+<section id="tab-video" class="tab"><div class="card"><h2>文生视频 · Wan2.2（ComfyUI）</h2>
+  <textarea id="vidPrompt" rows="3" placeholder="描述画面、动作与镜头"></textarea>
+  <div class="row"><label>宽 <input id="vidW" type="number" value="832"></label>
+  <label>高 <input id="vidH" type="number" value="480"></label>
+  <label>帧数 <input id="vidFrames" type="number" value="49"></label>
+  <button onclick="genVideo()">生成</button></div><div id="vidOut"></div>
+  <p class="hint">需 ComfyUI 已装 Wan2.2 模型（unet/clip/vae 文件名可在请求里覆盖）。</p></div></section>
+<section id="tab-audio" class="tab">
+  <div class="card"><h2>语音转文字 · whisper.cpp</h2>
+  <input id="audioPath" placeholder="16kHz wav 文件路径" size="50">
+  <button onclick="transcribe()">转文字</button><pre id="asrOut"></pre></div>
+  <div class="card"><h2>文字转语音 TTS</h2>
+  <textarea id="ttsText" rows="2" placeholder="要朗读的文字"></textarea>
+  <button onclick="tts()">合成</button><div id="ttsOut"></div></div>
+</section>
+<section id="tab-agent" class="tab"><div class="card"><h2>Agent · 本地模型动手干活</h2>
+  <input id="agentDir" placeholder="工作文件夹路径" size="50">
+  <textarea id="agentTask" rows="3" placeholder="交代任务，如：把文件夹里的 txt 合并成 summary.md"></textarea>
+  <button onclick="agentPlan()">生成计划</button>
+  <div id="agentPlanOut"></div>
+  <button id="agentExecBtn" onclick="agentExecute()" disabled>确认执行以上步骤</button>
+  <pre id="agentOut"></pre>
+  <p class="hint">文件操作限制在工作文件夹内；执行前必须点确认。Agent 可上网查资料（obscura 无头浏览器，设置页可一键下载；没装则普通抓取）。</p></div></section>
+<section id="tab-settings" class="tab"><div class="card"><h2>设置</h2><div id="settingsForm"></div>
+  <button onclick="saveSettings()">保存设置</button><span id="settingsMsg"></span>
+  <div class="setrow"><label>obscura 上网工具</label><span id="obscuraStatus">检测中…</span>
+  <button onclick="downloadObscura()">一键下载 obscura</button></div></div></section>
+</main>
+<script src="/app.js"></script>
+</body></html>

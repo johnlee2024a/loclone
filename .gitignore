@@ -1,0 +1,9 @@
+data/config.json
+data/models/*.gguf
+data/models/*.part
+data/engine/*
+!data/engine/.gitkeep
+__pycache__/
+dist/
+build/
+*.spec
